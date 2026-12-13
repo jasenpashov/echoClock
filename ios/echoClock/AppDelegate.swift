@@ -5,6 +5,8 @@ import ReactAppDependencyProvider
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
+  // React Native reads the window from the app delegate (RCTDeviceInfo,
+  // LogBox), so SceneDelegate stores it here as well.
   var window: UIWindow?
 
   var reactNativeDelegate: ReactNativeDelegate?
@@ -24,15 +26,35 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     // Wall clock: never let the screen lock while the app is open.
     application.isIdleTimerDisabled = true
 
-    window = UIWindow(frame: UIScreen.main.bounds)
+    return true
+  }
+}
+
+// iOS 27 terminates apps that have not adopted the scene lifecycle, so the
+// window is created here instead of in the app delegate.
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+  var window: UIWindow?
+
+  func scene(
+    _ scene: UIScene,
+    willConnectTo session: UISceneSession,
+    options connectionOptions: UIScene.ConnectionOptions
+  ) {
+    guard
+      let windowScene = scene as? UIWindowScene,
+      let appDelegate = UIApplication.shared.delegate as? AppDelegate,
+      let factory = appDelegate.reactNativeFactory
+    else { return }
+
+    let window = UIWindow(windowScene: windowScene)
+    self.window = window
+    appDelegate.window = window
 
     factory.startReactNative(
       withModuleName: "echoClock",
       in: window,
-      launchOptions: launchOptions
+      launchOptions: nil
     )
-
-    return true
   }
 }
 
