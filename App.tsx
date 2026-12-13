@@ -1,161 +1,139 @@
-import React, { useState, useEffect } from 'react';
-import {
-  StyleSheet,
-  Text,
-  View,
-  StatusBar,
-  TextInput,
-  TouchableOpacity
-} from 'react-native';
-import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-export const Font1 = { fontFamily: 'RobotoMono-Bold' }
-export const Font2 = { fontFamily: 'RobotoCondensed-Bold' }
-export const Font3 = { fontFamily: 'SourceCodePro-Bold' }
+import React, { useCallback, useEffect, useState } from 'react';
+import { Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { ClockFace } from './src/clock/ClockFace';
+import { useClock } from './src/clock/useClock';
+import { useHomeAssistant } from './src/ha/useHomeAssistant';
+import { useLocalViewer } from './src/local/useLocalViewer';
+import { SettingsScreen } from './src/settings/SettingsScreen';
+import { Settings, buildWhipUrl, resolveFacing } from './src/settings/types';
+import { useSettings } from './src/settings/useSettings';
+import { ensureAvPermissions } from './src/stream/permissions';
+import { useCameraStream } from './src/stream/useCameraStream';
 
+function Main() {
+  const { settings, save, loaded } = useSettings();
+  const [showSettings, setShowSettings] = useState(false);
+  const [testStream, setTestStream] = useState(false);
+  const now = useClock(settings.showSeconds);
 
-const App = () => {
-  const [currentTime, setCurrentTime] = useState(new Date());
-  const [color, setColor] = useState('#00ff00');
-  const [backgroundColor, setBackgroundColor] = useState('#000000')
-  const [size, setSize] =useState(300)
-  const [settingsPage, setSettingsPage] = useState(false);
-  const [myFont, setFont] = useState(Font1);
+  const ha = useHomeAssistant(settings.ha);
+  const { switchEntity, facingEntity } = settings.ha;
+  // Last known state is kept during short reconnects, so a Wi-Fi blip doesn't cut the stream.
+  const haUsable = ha.status !== 'off' && ha.status !== 'auth_failed';
+  const haWantsStream = haUsable && ha.states[switchEntity] === 'on';
+  const facing = resolveFacing(
+    facingEntity ? ha.states[facingEntity] : undefined,
+    settings.defaultFacing,
+  );
 
+  const { turnOff } = ha;
+  const onFatal = useCallback(() => {
+    // Can't stream (no permission) – flip the HA switch back so HA shows the truth.
+    if (switchEntity) {
+      turnOff(switchEntity);
+    }
+    setTestStream(false);
+  }, [switchEntity, turnOff]);
+
+  const stream = useCameraStream({
+    enabled: haWantsStream || testStream,
+    whipUrl: buildWhipUrl(settings.ha),
+    facing,
+    onFatal,
+  });
+
+  const localViewer = useLocalViewer({
+    enabled: loaded && settings.localViewer.enabled,
+    pin: settings.localViewer.pin,
+    port: settings.localViewer.port,
+    defaultFacing: settings.defaultFacing,
+  });
+
+  // Ask for camera/mic while someone is at the phone, not when a viewer starts it remotely.
+  const streamConfigured =
+    !!buildWhipUrl(settings.ha) || settings.localViewer.enabled;
   useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 60000); // 60000 ms = 1 минута
+    if (loaded && streamConfigured) {
+      ensureAvPermissions().catch(() => {});
+    }
+  }, [loaded, streamConfigured]);
 
-    return () => clearInterval(timer);
-  }, []);
+  const saveAndClose = useCallback(
+    (next: Settings) => {
+      save(next);
+      setShowSettings(false);
+    },
+    [save],
+  );
 
-  const formatHour = (date: Date) => {
-    return String(date.getHours()).padStart(2, '0');
-  };
+  if (!loaded) {
+    return <View style={styles.black} />;
+  }
 
-  const formatMinute = (date: Date) => {
-    return String(date.getMinutes()).padStart(2, '0');
-  };
+  const showDot =
+    settings.showStreamIndicator &&
+    (stream.state === 'live' ||
+      stream.state === 'starting' ||
+      localViewer.viewers > 0);
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: backgroundColor }]}>
+    <SafeAreaView
+      style={[styles.fill, { backgroundColor: settings.background }]}
+    >
       <StatusBar hidden />
-      <View style={[styles.container, { backgroundColor: backgroundColor }]}>
-        {settingsPage ? (
-          <View>
-            <Text style={[styles.lable, { color: color }]}>Text Color:</Text>
-            <TextInput
-              value={color}
-              onChangeText={setColor}
-              style={[styles.inputBox]}
+      {showSettings ? (
+        <SettingsScreen
+          settings={settings}
+          now={now}
+          onSave={saveAndClose}
+          onCancel={() => setShowSettings(false)}
+          haStatus={ha.status}
+          haError={ha.error}
+          streamState={stream.state}
+          streamError={stream.error}
+          testStream={testStream}
+          onTestStream={setTestStream}
+          localViewer={localViewer}
+        />
+      ) : (
+        <Pressable style={styles.fill} onPress={() => setShowSettings(true)}>
+          <ClockFace settings={settings} now={now} />
+          {showDot && (
+            <View
+              style={[
+                styles.recDot,
+                stream.state === 'starting' &&
+                  localViewer.viewers === 0 &&
+                  styles.recDotStarting,
+              ]}
             />
-            <Text style={[styles.lable, { color: color, marginTop: 20  }]}>Background Color:</Text>
-            <TextInput
-              value={backgroundColor}
-              onChangeText={setBackgroundColor}
-              style={[styles.inputBox]}
-            />
-            <Text style={[styles.lable, { color: color, marginTop: 20  }]}>Font Size:</Text>
-            <TextInput
-              value={size.toString()}
-              onChangeText={(t)=>setSize(parseInt(t))}
-              style={[styles.inputBox]}
-            />
-            <Text style={[styles.lable, { color: color, marginTop: 20 }]}>
-              Font Family:
-            </Text>
-            <View style={{ flexDirection: "row", justifyContent: "space-around", marginTop: 10 }}>
-              <TouchableOpacity onPress={() => setFont(Font1)}>
-                <Text style={[
-                  styles.button,
-                  { color: color },
-                  myFont.fontFamily === Font1.fontFamily ? { textDecorationLine: 'underline' } : null
-                ]}>
-                  Font1
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity onPress={() => setFont(Font2)}>
-                <Text style={[
-                  styles.button,
-                  { color: color, marginTop: 20  },
-                  myFont.fontFamily === Font2.fontFamily ? { textDecorationLine: 'underline' } : null
-                ]}>
-                  Font2
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity onPress={() => setFont(Font3)}>
-                <Text style={[
-                  styles.button,
-                  { color: color },
-                  myFont.fontFamily === Font3.fontFamily ? { textDecorationLine: 'underline' } : null
-                ]}>
-                  Font3
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity onPress={() => setSettingsPage(false)}>
-              <Text style={[styles.lable, styles.button, { color: color }]}>
-                OK
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <TouchableOpacity onPress={() => setSettingsPage(true)} style={{ flex: 1, justifyContent: "center", alignItems: "center", width: '100%', }}>
-            <Text style={[styles.clockText, { color: color, fontSize: size, ...myFont }]}>{formatHour(currentTime)}</Text>
-            <Text style={[styles.clockText, { color: color, fontSize: size, ...myFont }]}>{formatMinute(currentTime)}</Text>
-          </TouchableOpacity>
-        )
-        }
-      </View >
-    </SafeAreaView >
+          )}
+        </Pressable>
+      )}
+    </SafeAreaView>
   );
-};
+}
+
+const App = () => (
+  <SafeAreaProvider>
+    <Main />
+  </SafeAreaProvider>
+);
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1
+  fill: { flex: 1 },
+  black: { flex: 1, backgroundColor: '#000' },
+  recDot: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#ff3b30',
   },
-  container: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  clockText: {
-    // ...defaultFont,
-    width: '100%',
-    textAlign: 'center',
-    padding: 0,
-    margin: 0,
-    borderColor: "#fff",
-    borderWidth: 0
-  },
-  lable: {
-    fontSize: 20
-  },
-  inputBox: {
-    fontSize: 15,
-    padding: 3,
-    marginTop: 10,
-    marginLeft: 0,
-    marginRight: 0,
-    borderStyle: 'solid',
-    borderWidth: 0,
-    borderColor: '#fff',
-    color: '#000',
-    backgroundColor: "#3d3d3d"
-  },
-  button: {
-    fontSize: 20,
-    fontWeight: 'bold',
-    backgroundColor: "#3d3d3d",
-    padding: 10,
-    borderRadius: 10,
-    marginTop: 20,
-    textAlign: 'center'
-  }
+  recDotStarting: { opacity: 0.4 },
 });
 
 export default App;

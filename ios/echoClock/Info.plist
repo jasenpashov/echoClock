@@ -33,8 +33,12 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<key>NSCameraUsageDescription</key>
+	<string>echoClock streams the camera to your Home Assistant when you turn it on there.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>echoClock connects to Home Assistant and go2rtc on your home network.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>echoClock streams sound to your Home Assistant together with the camera.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UIAppFonts</key>

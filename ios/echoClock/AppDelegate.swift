@@ -21,6 +21,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     reactNativeDelegate = delegate
     reactNativeFactory = factory
 
+    // Wall clock: never let the screen lock while the app is open.
+    application.isIdleTimerDisabled = true
+
     window = UIWindow(frame: UIScreen.main.bounds)
 
     factory.startReactNative(

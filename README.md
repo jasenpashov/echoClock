@@ -1,97 +1,203 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# echoClock
 
-# Getting Started
+A full-screen wall clock for an old phone (iPhone or Android) that doubles as a **camera on demand**. Two ways to watch,
+use either or both:
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+- **Local viewer, no Home Assistant needed**: open the phone's address in any browser on your Wi-Fi, enter a PIN, watch.
+- **Home Assistant**: turn a switch on in HA and the phone streams to go2rtc; turn it off and it's just a clock again.
 
-## Step 1: Start Metro
+Features:
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+- Big-digit clock: two lines in portrait, `HH:MM` in landscape, auto-sized to fill the screen
+- **Solid** colours or **Liquid glass**: flowing colours refracted through glass-like digits (GPU shader, Skia),
+  5 palettes, adjustable speed, refraction and brightness
+- 6 bundled fonts, 12/24 h, seconds, date, all saved on the device
+- Screen never sleeps while the app is open
+- Camera + microphone over WebRTC, H264 preferred
+- Red dot on the clock while anyone is watching
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+Tap the clock to open settings. The Android back button saves and returns.
 
-```sh
-# Using npm
-npm start
+## Local viewer (no Home Assistant)
 
-# OR using Yarn
-yarn start
+1. Settings → **Local viewer** → turn on, set a **PIN** (4–8 digits), keep port `8080` or pick another → *Save*.
+2. Settings now shows the address, e.g. `http://192.168.1.43:8080`, and a QR code.
+3. On a phone, tablet or computer **on the same Wi-Fi**, scan the QR code or open the address, enter the PIN.
+   Video and sound start; buttons for sound, switching front/back camera, fullscreen and disconnect.
+
+- The camera runs only while someone watches. Up to 3 viewers at a time.
+- 5 wrong PINs from one device lock it out for 5 minutes.
+- Nothing to install on the viewing device; any current browser works (Chrome, Safari, Firefox, Edge).
+- The page is plain `http` on your LAN. Use a PIN you don't use elsewhere.
+- On iPhone, allow **Local Network** when asked, otherwise other devices can't reach the clock.
+
+### Watching from outside the home (Tailscale)
+
+[Tailscale](https://tailscale.com) links your own devices into a private, encrypted network, free for personal use.
+Install it on the clock phone and on the device you watch from, sign in to the same account on both, then open
+`http://<clock's Tailscale IP>:8080` (the `100.x.y.z` address the Tailscale app shows for the clock).
+No router ports are opened and the page is not public.
+
+## How the Home Assistant mode fits together
+
+```
+ HA toggle ──(WebSocket + token)──▶ echoClock ──(WebRTC / WHIP)──▶ go2rtc ──▶ HA dashboard / browser
 ```
 
-## Step 2: Build and run your app
+The phone only makes outgoing connections, so nothing has to be opened on the phone and it works on iOS too.
+HA and browsers need **H264** video. Real phones encode H264 in hardware; the Android emulator does not (see Troubleshooting).
 
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
+## 1. Home Assistant setup
 
-### Android
+Tested with Home Assistant OS, where add-ons are now called **apps**.
 
-```sh
-# Using npm
-npm run android
+### go2rtc app
 
-# OR using Yarn
-yarn android
+1. *Settings → Apps → App store* (older versions: *Add-ons → Add-on store*) → menu **⋮** → **Repositories** →
+   add `https://github.com/AlexxIT/hassio-addons`.
+   Do **not** add it under *Marketplace / Add from a GitHub link*; that only installs integrations and cards
+   and will say "holds apps".
+2. Install **go2rtc** from the AlexxIT section and start it. It runs with host networking, so it uses these ports directly:
+   `1984` (API, the phone POSTs here), `8554` (RTSP for HA), `8555` TCP/UDP (WebRTC media).
+3. *Open Web UI* → **Config** and add an empty stream, then *Save* and restart the app:
+
+   ```yaml
+   streams:
+     echoclock:
+   ```
+
+4. Check from a PC on the same network: `http://<HA-IP>:1984/api/streams` should list `echoclock`.
+
+HA's built-in go2rtc only listens inside HA, so the phone can't publish to it; the app is needed.
+
+### Helpers
+
+*Settings → Devices & services → Helpers → Create helper*:
+
+- **Toggle**, e.g. "echoClock camera". Note the entity id HA gives it. If the helper is in an area, it may be
+  prefixed, e.g. `input_boolean.living_room_echoclock_camera`.
+- Optional **Dropdown** with options `back` and `front` to choose the camera from HA
+  (`Front`/`Back`, `user`/`environment`, `предна`/`задна` also work).
+
+Or in YAML:
+
+```yaml
+input_boolean:
+  echoclock_camera:
+    name: echoClock camera
+    icon: mdi:cctv
+
+input_select:            # optional
+  echoclock_camera_side:
+    name: echoClock camera side
+    options: [back, front]
 ```
 
-### iOS
+### Token
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
+Your HA profile (bottom left) → **Security** → **Long-lived access tokens** → *Create token*. Copy it right away; HA shows it only once.
 
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+## 2. App settings
 
-```sh
-bundle install
+Tap the clock → **Home Assistant camera** section → *Save*.
+
+| Field | Example |
+|---|---|
+| Home Assistant URL | `http://192.168.1.10:8123` |
+| Long-lived access token | *(from the step above)* |
+| go2rtc URL | `http://192.168.1.10:1984` (same IP as HA, port 1984) |
+| go2rtc stream name | `echoclock` |
+| On/off entity | the toggle's entity id, e.g. `input_boolean.echoclock_camera` |
+| Camera side entity (optional) | the dropdown's entity id, or leave empty |
+
+Use IP addresses, not `homeassistant.local` (mDNS often doesn't work on phones), and never `localhost`.
+
+The status lines show whether HA is **connected** and whether the stream is **LIVE**.
+*Test stream now* starts the stream without HA, handy for the first setup.
+Accept the camera and microphone permission on the phone the first time, otherwise a remote start can't work.
+
+The token is stored in the app's local storage on the phone. Use it only on a phone you control.
+
+## 3. Check and watch the stream
+
+1. Turn the toggle on in HA (or use *Test stream now*).
+2. Open `http://<HA-IP>:1984/stream.html?src=echoclock` in a browser. You should see and hear the phone.
+   `http://<HA-IP>:1984/api/streams` shows the producer; its video receiver should say `h264` with growing `bytes`.
+3. On a dashboard, either:
+   - **Generic Camera** integration with stream source `rtsp://<HA-IP>:8554/echoclock`
+     (add it while the stream is running) and a *Picture entity* card, or
+   - the [WebRTC Camera](https://github.com/AlexxIT/WebRTC) card (HACS), lower latency and with audio:
+
+     ```yaml
+     type: custom:webrtc-camera
+     url: echoclock
+     ```
+
+   Put the toggle next to it.
+
+Optional safety net, switch it off automatically:
+
+```yaml
+automation:
+  - alias: echoClock camera auto-off
+    triggers:
+      - trigger: state
+        entity_id: input_boolean.echoclock_camera
+        to: "on"
+        for: "00:15:00"
+    actions:
+      - action: input_boolean.turn_off
+        target:
+          entity_id: input_boolean.echoclock_camera
 ```
 
-Then, and every time you update your native dependencies, run:
+## Build and run
+
+Requirements: Node 20+, JDK 17, Android SDK with platform 36, build-tools 36.0.0, NDK 27.1.12297006, CMake 3.22.1
+(`ANDROID_HOME` pointing to it). For iOS: a Mac with Xcode and CocoaPods.
 
 ```sh
-bundle exec pod install
+npm install
+npm start            # Metro, keep it running
+npm run android      # emulator or USB device
+cd ios && bundle exec pod install && cd .. && npm run ios
 ```
 
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
+On a USB phone run `adb reverse tcp:8081 tcp:8081` if the app says *Unable to load script*.
 
-```sh
-# Using npm
-npm run ios
+### Troubleshooting
 
-# OR using Yarn
-yarn ios
+- **Black video, sound works, emulator**: the emulator has no H264 encoder and its VP8 path sends no frames.
+  Test streaming on a real phone.
+- **Xiaomi / HyperOS: `INSTALL_FAILED_USER_RESTRICTED`**: enable *Developer options → Install via USB* and
+  *USB debugging (Security settings)*, keep the phone unlocked and tap *Install* on the prompt within a few seconds.
+- **Stream: off** while HA is connected: the toggle in HA is off, or the *On/off entity* doesn't match its entity id.
+- **Nothing in go2rtc**: check that `http://<HA-IP>:1984` opens from the phone's network and that the go2rtc URL has no typo.
+
+### Release signing (Android)
+
+Release builds use the debug key unless you add these to `~/.gradle/gradle.properties` (not to the repo):
+
+```
+ECHOCLOCK_UPLOAD_STORE_FILE=/path/to/echoclock-upload.keystore
+ECHOCLOCK_UPLOAD_STORE_PASSWORD=...
+ECHOCLOCK_UPLOAD_KEY_ALIAS=echoclock
+ECHOCLOCK_UPLOAD_KEY_PASSWORD=...
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+## Code layout
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+```
+App.tsx                         wires clock, settings, HA and stream together
+src/clock/                      useClock (ticks on the minute/second boundary), ClockFace,
+                                LiquidText (Skia shader for the liquid glass mode)
+src/settings/                   types + defaults + validation, useSettings (AsyncStorage), SettingsScreen
+src/ha/HaClient.ts              Home Assistant WebSocket client (auth, subscribe_entities, ping, reconnect)
+src/stream/cameraSource.ts      one shared camera+mic capture for all viewers (ref-counted)
+src/stream/WhipPublisher.ts     camera+mic → RTCPeerConnection → WHIP POST to go2rtc (prefers H264)
+src/stream/useCameraStream.ts   start/stop/retry logic
+src/local/                      local viewer: tiny HTTP server on a TCP socket, PIN guard,
+                                WHIP-style signalling, the viewer web page, QR code
+```
 
-## Step 3: Modify your app
-
-Now that you have successfully run the app, let's make changes!
-
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
-
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
-
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
-
-## Congratulations! :tada:
-
-You've successfully run and modified your React Native App. :partying_face:
-
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+`npm test` runs the unit tests, `npm run lint` the linter.
