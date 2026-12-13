@@ -1,18 +1,44 @@
 # echoClock
 
-A full-screen wall clock for an old phone (iPhone or Android) that doubles as a **camera on demand for Home Assistant**.
-Turn a switch on in HA and the phone streams its camera and microphone to go2rtc. Turn it off and it's just a clock again.
+A full-screen wall clock for an old phone (iPhone or Android) that doubles as a **camera on demand**. Two ways to watch,
+use either or both:
+
+- **Local viewer, no Home Assistant needed**: open the phone's address in any browser on your Wi-Fi, enter a PIN, watch.
+- **Home Assistant**: turn a switch on in HA and the phone streams to go2rtc; turn it off and it's just a clock again.
+
+Features:
 
 - Big-digit clock: two lines in portrait, `HH:MM` in landscape, auto-sized to fill the screen
-- **Solid** colours or **Liquid glass**: flowing colours refracted through glass-like digits (GPU shader, Skia)
+- **Solid** colours or **Liquid glass**: flowing colours refracted through glass-like digits (GPU shader, Skia),
+  5 palettes, adjustable speed, refraction and brightness
 - 6 bundled fonts, 12/24 h, seconds, date, all saved on the device
 - Screen never sleeps while the app is open
-- Streams H264 + Opus over WebRTC (WHIP) to go2rtc, controlled from HA over the WebSocket API
-- Optional red dot on the clock while the camera is live
+- Camera + microphone over WebRTC, H264 preferred
+- Red dot on the clock while anyone is watching
 
 Tap the clock to open settings. The Android back button saves and returns.
 
-## How it fits together
+## Local viewer (no Home Assistant)
+
+1. Settings → **Local viewer** → turn on, set a **PIN** (4–8 digits), keep port `8080` or pick another → *Save*.
+2. Settings now shows the address, e.g. `http://192.168.1.43:8080`, and a QR code.
+3. On a phone, tablet or computer **on the same Wi-Fi**, scan the QR code or open the address, enter the PIN.
+   Video and sound start; buttons for sound, switching front/back camera, fullscreen and disconnect.
+
+- The camera runs only while someone watches. Up to 3 viewers at a time.
+- 5 wrong PINs from one device lock it out for 5 minutes.
+- Nothing to install on the viewing device; any current browser works (Chrome, Safari, Firefox, Edge).
+- The page is plain `http` on your LAN. Use a PIN you don't use elsewhere.
+- On iPhone, allow **Local Network** when asked, otherwise other devices can't reach the clock.
+
+### Watching from outside the home (Tailscale)
+
+[Tailscale](https://tailscale.com) links your own devices into a private, encrypted network, free for personal use.
+Install it on the clock phone and on the device you watch from, sign in to the same account on both, then open
+`http://<clock's Tailscale IP>:8080` (the `100.x.y.z` address the Tailscale app shows for the clock).
+No router ports are opened and the page is not public.
+
+## How the Home Assistant mode fits together
 
 ```
  HA toggle ──(WebSocket + token)──▶ echoClock ──(WebRTC / WHIP)──▶ go2rtc ──▶ HA dashboard / browser
@@ -167,8 +193,11 @@ src/clock/                      useClock (ticks on the minute/second boundary), 
                                 LiquidText (Skia shader for the liquid glass mode)
 src/settings/                   types + defaults + validation, useSettings (AsyncStorage), SettingsScreen
 src/ha/HaClient.ts              Home Assistant WebSocket client (auth, subscribe_entities, ping, reconnect)
+src/stream/cameraSource.ts      one shared camera+mic capture for all viewers (ref-counted)
 src/stream/WhipPublisher.ts     camera+mic → RTCPeerConnection → WHIP POST to go2rtc (prefers H264)
 src/stream/useCameraStream.ts   start/stop/retry logic
+src/local/                      local viewer: tiny HTTP server on a TCP socket, PIN guard,
+                                WHIP-style signalling, the viewer web page, QR code
 ```
 
 `npm test` runs the unit tests, `npm run lint` the linter.

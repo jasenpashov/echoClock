@@ -2,9 +2,9 @@ import {
   MediaStream,
   RTCPeerConnection,
   RTCSessionDescription,
-  mediaDevices,
 } from 'react-native-webrtc';
 import { Facing } from '../settings/types';
+import { acquireCamera, releaseCamera } from './cameraSource';
 import { preferCodec } from './sdp';
 
 export type PublisherState = 'idle' | 'starting' | 'live' | 'error';
@@ -15,9 +15,6 @@ const HTTP_TIMEOUT_MS = 10000;
 export type PublishOptions = {
   whipUrl: string;
   facing: Facing;
-  width?: number;
-  height?: number;
-  fps?: number;
 };
 
 /**
@@ -39,17 +36,12 @@ export class WhipPublisher {
     this.closed = false;
     this.onState('starting');
 
-    const stream = await mediaDevices.getUserMedia({
-      audio: true,
-      video: {
-        facingMode: opts.facing === 'front' ? 'user' : 'environment',
-        width: opts.width ?? 1280,
-        height: opts.height ?? 720,
-        frameRate: opts.fps ?? 15,
-      },
-    });
+    const stream = await acquireCamera(opts.facing);
+    if (this.closed) {
+      releaseCamera();
+      throw new Error('stopped');
+    }
     this.stream = stream;
-    this.assertOpen();
 
     const pc = new RTCPeerConnection({ iceServers: [] });
     this.pc = pc;
@@ -113,10 +105,9 @@ export class WhipPublisher {
     try {
       pc?.close();
     } catch {}
-    try {
-      stream?.getTracks().forEach(t => t.stop());
-      stream?.release();
-    } catch {}
+    if (stream) {
+      releaseCamera(); // shared capture: other users may still need it
+    }
     if (resource) {
       fetchWithTimeout(resource, { method: 'DELETE' }).catch(() => {});
     }
@@ -130,7 +121,7 @@ export class WhipPublisher {
   }
 }
 
-function waitForIceGathering(pc: RTCPeerConnection): Promise<void> {
+export function waitForIceGathering(pc: RTCPeerConnection): Promise<void> {
   if (pc.iceGatheringState === 'complete') {
     return Promise.resolve();
   }

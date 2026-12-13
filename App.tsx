@@ -4,6 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ClockFace } from './src/clock/ClockFace';
 import { useClock } from './src/clock/useClock';
 import { useHomeAssistant } from './src/ha/useHomeAssistant';
+import { useLocalViewer } from './src/local/useLocalViewer';
 import { SettingsScreen } from './src/settings/SettingsScreen';
 import { Settings, buildWhipUrl, resolveFacing } from './src/settings/types';
 import { useSettings } from './src/settings/useSettings';
@@ -42,8 +43,16 @@ function Main() {
     onFatal,
   });
 
-  // Ask for camera/mic while someone is at the phone, not when HA starts it remotely.
-  const streamConfigured = !!buildWhipUrl(settings.ha);
+  const localViewer = useLocalViewer({
+    enabled: loaded && settings.localViewer.enabled,
+    pin: settings.localViewer.pin,
+    port: settings.localViewer.port,
+    defaultFacing: settings.defaultFacing,
+  });
+
+  // Ask for camera/mic while someone is at the phone, not when a viewer starts it remotely.
+  const streamConfigured =
+    !!buildWhipUrl(settings.ha) || settings.localViewer.enabled;
   useEffect(() => {
     if (loaded && streamConfigured) {
       ensureAvPermissions().catch(() => {});
@@ -64,7 +73,9 @@ function Main() {
 
   const showDot =
     settings.showStreamIndicator &&
-    (stream.state === 'live' || stream.state === 'starting');
+    (stream.state === 'live' ||
+      stream.state === 'starting' ||
+      localViewer.viewers > 0);
 
   return (
     <SafeAreaView
@@ -83,6 +94,7 @@ function Main() {
           streamError={stream.error}
           testStream={testStream}
           onTestStream={setTestStream}
+          localViewer={localViewer}
         />
       ) : (
         <Pressable style={styles.fill} onPress={() => setShowSettings(true)}>
@@ -91,7 +103,9 @@ function Main() {
             <View
               style={[
                 styles.recDot,
-                stream.state === 'starting' && styles.recDotStarting,
+                stream.state === 'starting' &&
+                  localViewer.viewers === 0 &&
+                  styles.recDotStarting,
               ]}
             />
           )}

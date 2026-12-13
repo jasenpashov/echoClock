@@ -1,4 +1,4 @@
-﻿import { applyEntityEvent, toWebSocketUrl } from '../src/ha/HaClient';
+import { applyEntityEvent, toWebSocketUrl } from '../src/ha/HaClient';
 import { formatTime } from '../src/clock/useClock';
 import {
   buildWhipUrl,

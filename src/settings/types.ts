@@ -117,7 +117,24 @@ export const LIQUID_RANGES = {
   brightness: { min: 0.5, max: 2 },
 };
 
+/** Built-in viewer: the phone serves a page, browsers on the LAN watch with a PIN. */
+export type LocalViewerSettings = {
+  enabled: boolean;
+  /** 4–8 digits; the server doesn't start without one. */
+  pin: string;
+  port: number;
+};
+
+export function isValidPin(pin: string): boolean {
+  return /^\d{4,8}$/.test(pin);
+}
+
+export function isValidPort(port: number): boolean {
+  return Number.isInteger(port) && port >= 1024 && port <= 65535;
+}
+
 export type Settings = {
+  localViewer: LocalViewerSettings;
   colorMode: ColorMode;
   liquidPalette: PaletteKey;
   liquidSpeed: number;
@@ -137,6 +154,7 @@ export type Settings = {
 };
 
 export const DEFAULT_SETTINGS: Settings = {
+  localViewer: { enabled: false, pin: '', port: 8080 },
   colorMode: 'solid',
   liquidPalette: 'rainbow',
   liquidSpeed: 2.5,
@@ -211,7 +229,19 @@ export function sanitizeSettings(raw: unknown): Settings {
       ? Math.min(r.max, Math.max(r.min, v))
       : d;
   const D = DEFAULT_SETTINGS;
+  const lv = (
+    s.localViewer && typeof s.localViewer === 'object' ? s.localViewer : {}
+  ) as Partial<LocalViewerSettings>;
+  const pin = str(lv.pin, '').trim();
   return {
+    localViewer: {
+      enabled: bool(lv.enabled, D.localViewer.enabled),
+      pin: /^\d{0,8}$/.test(pin) ? pin : D.localViewer.pin,
+      port:
+        typeof lv.port === 'number' && isValidPort(lv.port)
+          ? lv.port
+          : D.localViewer.port,
+    },
     colorMode: s.colorMode === 'liquid' ? 'liquid' : 'solid',
     liquidPalette:
       s.liquidPalette && s.liquidPalette in PALETTES

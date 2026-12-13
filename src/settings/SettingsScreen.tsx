@@ -13,6 +13,8 @@ import {
   View,
 } from 'react-native';
 import { ClockFace } from '../clock/ClockFace';
+import { QrCode } from '../local/QrCode';
+import { LocalViewerState } from '../local/useLocalViewer';
 import { HaStatus } from '../ha/HaClient';
 import { PublisherState } from '../stream/WhipPublisher';
 import {
@@ -22,6 +24,9 @@ import {
   FontKey,
   HaSettings,
   LIQUID_RANGES,
+  LocalViewerSettings,
+  isValidPin,
+  isValidPort,
   MAX_FONT_SIZE,
   MIN_FONT_SIZE,
   PALETTES,
@@ -44,6 +49,7 @@ type Props = {
   streamError?: string;
   testStream: boolean;
   onTestStream: (on: boolean) => void;
+  localViewer: LocalViewerState;
 };
 
 const UI = {
@@ -64,6 +70,14 @@ export function SettingsScreen(props: Props) {
     setDraft(d => ({ ...d, [key]: value }));
   const setHa = <K extends keyof HaSettings>(key: K, value: HaSettings[K]) =>
     setDraft(d => ({ ...d, ha: { ...d.ha, [key]: value } }));
+  const setLv = <K extends keyof LocalViewerSettings>(
+    key: K,
+    value: LocalViewerSettings[K],
+  ) =>
+    setDraft(d => ({ ...d, localViewer: { ...d.localViewer, [key]: value } }));
+  const [portText, setPortText] = useState(
+    String(props.settings.localViewer.port),
+  );
 
   // Android back button = Save and return to the clock (old version closed the app).
   const { onSave } = props;
@@ -214,6 +228,60 @@ export function SettingsScreen(props: Props) {
           />
         </Section>
 
+        <Section title="Local viewer (no Home Assistant)">
+          <StatusLine
+            label="Viewer"
+            text={localStatusText(props.localViewer)}
+            color={localStatusColor(props.localViewer)}
+          />
+          <Text style={styles.hint}>
+            Watch the camera in any browser on the same Wi-Fi, protected by a
+            PIN. Changes apply after Save.
+          </Text>
+          <ToggleRow
+            label="Enable local viewer"
+            value={draft.localViewer.enabled}
+            onChange={v => setLv('enabled', v)}
+          />
+          <Field
+            label="PIN (4–8 digits)"
+            placeholder="e.g. 4821"
+            value={draft.localViewer.pin}
+            onChange={v => setLv('pin', v.replace(/\D/g, '').slice(0, 8))}
+            keyboardType="number-pad"
+          />
+          {draft.localViewer.enabled && !isValidPin(draft.localViewer.pin) && (
+            <Text style={styles.warn}>A PIN of 4–8 digits is required.</Text>
+          )}
+          <Field
+            label="Port"
+            placeholder="8080"
+            value={portText}
+            onChange={v => {
+              const digits = v.replace(/\D/g, '').slice(0, 5);
+              setPortText(digits);
+              const n = Number(digits);
+              if (isValidPort(n)) {
+                setLv('port', n);
+              }
+            }}
+            keyboardType="number-pad"
+          />
+          {props.localViewer.url && (
+            <View style={styles.qrBox}>
+              <QrCode value={props.localViewer.url} size={180} />
+              <Text style={[styles.text, styles.url]} selectable>
+                {props.localViewer.url}
+              </Text>
+              <Text style={styles.hint}>
+                Scan or open this address on a phone or computer on the same
+                Wi-Fi. From outside the home, install Tailscale on both devices
+                and use this phone's Tailscale IP with the same port.
+              </Text>
+            </View>
+          )}
+        </Section>
+
         <Section title="Home Assistant camera">
           <StatusLine
             label="Home Assistant"
@@ -294,6 +362,31 @@ export function SettingsScreen(props: Props) {
       </ScrollView>
     </KeyboardAvoidingView>
   );
+}
+
+function localStatusText(s: LocalViewerState) {
+  switch (s.status) {
+    case 'off':
+      return 'off';
+    case 'starting':
+      return 'starting…';
+    case 'error':
+      return s.error ?? 'error';
+    case 'running':
+      if (!s.url) {
+        return 'running, waiting for Wi-Fi address';
+      }
+      return s.viewers > 0 ? `${s.viewers} watching` : 'ready, nobody watching';
+  }
+}
+function localStatusColor(s: LocalViewerState) {
+  if (s.status === 'error') {
+    return UI.bad;
+  }
+  if (s.status === 'running') {
+    return s.viewers > 0 ? UI.bad : UI.ok;
+  }
+  return s.status === 'starting' ? UI.warn : UI.dim;
 }
 
 function haStatusText(s: HaStatus, err?: string) {
@@ -437,12 +530,37 @@ function SliderRow(p: {
       const f = Math.min(1, Math.max(0, x / r.width));
       r.onChange(Math.round((r.min + f * (r.max - r.min)) * 100) / 100);
     };
+    // A vertical swipe that starts on the slider must scroll the page, not
+    // change the value: the value only follows horizontal drags and short taps,
+    // and the ScrollView may take the gesture over at any time.
+    let dragging = false;
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderTerminationRequest: () => false,
-      onPanResponderGrant: e => update(e.nativeEvent.locationX),
-      onPanResponderMove: e => update(e.nativeEvent.locationX),
+      onPanResponderTerminationRequest: () => !dragging,
+      onPanResponderGrant: () => {
+        dragging = false;
+      },
+      onPanResponderMove: (e, g) => {
+        if (
+          !dragging &&
+          Math.abs(g.dx) > 6 &&
+          Math.abs(g.dx) > Math.abs(g.dy) * 1.5
+        ) {
+          dragging = true;
+        }
+        if (dragging) {
+          update(e.nativeEvent.locationX);
+        }
+      },
+      onPanResponderRelease: (e, g) => {
+        if (!dragging && Math.abs(g.dx) < 6 && Math.abs(g.dy) < 6) {
+          update(e.nativeEvent.locationX); // tap
+        }
+        dragging = false;
+      },
+      onPanResponderTerminate: () => {
+        dragging = false;
+      },
     });
   }, []);
 
@@ -475,7 +593,7 @@ function Field(p: {
   placeholder?: string;
   onChange: (v: string) => void;
   secure?: boolean;
-  keyboardType?: 'default' | 'url';
+  keyboardType?: 'default' | 'url' | 'number-pad';
 }) {
   return (
     <View style={styles.field}>
@@ -619,6 +737,9 @@ const styles = StyleSheet.create({
   text: { color: UI.text, fontSize: 16, flexShrink: 1 },
   label: { color: UI.dim, fontSize: 13, marginBottom: 6, marginTop: 6 },
   hint: { color: UI.dim, fontSize: 12, marginTop: 4, marginBottom: 4 },
+  warn: { color: UI.bad, fontSize: 13, marginBottom: 6 },
+  qrBox: { alignItems: 'center', marginTop: 8, gap: 6 },
+  url: { fontSize: 18, fontWeight: '600' },
   field: { marginBottom: 8 },
   input: {
     backgroundColor: UI.input,
