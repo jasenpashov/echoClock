@@ -9,14 +9,29 @@ use either or both:
 Features:
 
 - Big-digit clock: two lines in portrait, `HH:MM` in landscape, auto-sized to fill the screen
-- **Solid** colours or **Liquid glass**: flowing colours refracted through glass-like digits (GPU shader, Skia),
-  5 palettes, adjustable speed, refraction and brightness
+- **Solid** colour, optionally with **Flowing colours**: a palette gradient that slides through the digits
+- **Liquid glass**: flowing colours refracted through glass-like digits (GPU shader, Skia),
+  adjustable speed, refraction and brightness
+- 5 colour palettes (Rainbow, Ocean, Fire, Aurora, Candy) shared by both effects
 - 6 bundled fonts, 12/24 h, seconds, date, all saved on the device
 - Screen never sleeps while the app is open
 - Camera + microphone over WebRTC, H264 preferred
 - Red dot on the clock while anyone is watching
 
 Tap the clock to open settings. The Android back button saves and returns.
+
+## Clock look
+
+Settings → **Look**. The preview clock at the top updates live while you change options.
+
+| Colour mode | What you get | Options |
+|---|---|---|
+| **Solid** | One colour you pick | Digit colour |
+| **Solid** + **Flowing colours** | A band of the palette slides through the digits; seconds and date fade through the same colours | Palette, Speed |
+| **Liquid glass** | Colours flow and refract through glass-like digits with highlights | Palette, Speed, Refraction, Brightness |
+
+Flowing colours and Liquid glass redraw the clock continuously (GPU), so they use more battery than plain Solid.
+Animation pauses while the app is in the background.
 
 ## Local viewer (no Home Assistant)
 
@@ -190,7 +205,7 @@ ECHOCLOCK_UPLOAD_KEY_PASSWORD=...
 ```
 App.tsx                         wires clock, settings, HA and stream together
 src/clock/                      useClock (ticks on the minute/second boundary), ClockFace,
-                                LiquidText (Skia shader for the liquid glass mode)
+                                LiquidText (Skia shaders: liquid glass and the flowing gradient)
 src/settings/                   types + defaults + validation, useSettings (AsyncStorage), SettingsScreen
 src/ha/HaClient.ts              Home Assistant WebSocket client (auth, subscribe_entities, ping, reconnect)
 src/stream/cameraSource.ts      one shared camera+mic capture for all viewers (ref-counted)
