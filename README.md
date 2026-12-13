@@ -6,6 +6,13 @@ use either or both:
 - **Local viewer, no Home Assistant needed**: open the phone's address in any browser on your Wi-Fi, enter a PIN, watch.
 - **Home Assistant**: turn a switch on in HA and the phone streams to go2rtc; turn it off and it's just a clock again.
 
+<p align="center">
+  <img src="docs/images/flow.gif" width="240" alt="Flowing colours: a palette gradient sliding through the digits">
+  &nbsp;&nbsp;
+  <img src="docs/images/liquid.gif" width="240" alt="Liquid glass: colours refracted through glass-like digits">
+</p>
+<p align="center"><sub>Flowing colours (sped up 3×) and Liquid glass, recorded on a Xiaomi 11T Pro</sub></p>
+
 Features:
 
 - Big-digit clock: two lines in portrait, `HH:MM` in landscape, auto-sized to fill the screen
@@ -23,6 +30,14 @@ Tap the clock to open settings. The Android back button saves and returns.
 ## Clock look
 
 Settings → **Look**. The preview clock at the top updates live while you change options.
+
+<p align="center">
+  <img src="docs/images/flow.png" width="220" alt="Solid with Flowing colours">
+  &nbsp;
+  <img src="docs/images/liquid.png" width="220" alt="Liquid glass">
+  &nbsp;
+  <img src="docs/images/settings-flow.png" width="220" alt="Settings, Look section">
+</p>
 
 | Colour mode | What you get | Options |
 |---|---|---|
