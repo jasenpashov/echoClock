@@ -13,7 +13,8 @@ type Options = {
 
 /**
  * Keeps a WHIP publisher running while `enabled` is true.
- * Restarts with back-off on errors; restarts when the camera side changes.
+ * Restarts with back-off on errors. `facing` is used when the stream starts;
+ * switching a running camera is done on the shared capture (cameraSource).
  */
 export function useCameraStream({
   enabled,
@@ -25,6 +26,8 @@ export function useCameraStream({
   const [error, setError] = useState<string | undefined>();
   const onFatalRef = useRef(onFatal);
   onFatalRef.current = onFatal;
+  const facingRef = useRef(facing);
+  facingRef.current = facing;
 
   useEffect(() => {
     if (!enabled || !whipUrl) {
@@ -81,7 +84,7 @@ export function useCameraStream({
       });
       current = p;
       try {
-        await p.start({ whipUrl, facing });
+        await p.start({ whipUrl, facing: facingRef.current });
       } catch (e: any) {
         fail(p, String(e?.message ?? e));
       }
@@ -99,7 +102,7 @@ export function useCameraStream({
       p?.stop();
       setState('idle');
     };
-  }, [enabled, whipUrl, facing]);
+  }, [enabled, whipUrl]);
 
   return { state, error: enabled ? error : undefined };
 }

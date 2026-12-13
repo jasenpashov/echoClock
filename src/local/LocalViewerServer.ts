@@ -27,7 +27,8 @@ type Session = {
 export type LocalViewerOptions = {
   port: number;
   pin: string;
-  defaultFacing: Facing;
+  /** Camera side for the first viewer (HA helper or the settings default). */
+  defaultFacing: () => Facing;
   onViewers: (count: number) => void;
 };
 
@@ -135,7 +136,7 @@ export class LocalViewerServer {
     let stream;
     try {
       stream = await acquireCamera(
-        this.sessions.size > 0 ? currentFacing() : this.opts.defaultFacing,
+        this.sessions.size > 0 ? currentFacing() : this.opts.defaultFacing(),
       );
     } catch (e: any) {
       return json(503, { error: `Camera unavailable: ${e?.message ?? e}` });

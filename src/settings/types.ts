@@ -50,6 +50,11 @@ export type HaSettings = {
   switchEntity: string;
   /** Optional entity (input_select / select) whose state says "front" or "back". */
   facingEntity: string;
+  /**
+   * Helpers that control the clock look are named `<domain>.<lookPrefix>_<name>`,
+   * e.g. input_select.echoclock_color_mode. Empty = look is not controlled from HA.
+   */
+  lookPrefix: string;
 };
 
 /** solid = one colour; liquid = flowing colours refracted through glass digits. */
@@ -178,6 +183,7 @@ export const DEFAULT_SETTINGS: Settings = {
     streamName: 'echoclock',
     switchEntity: 'input_boolean.echoclock_camera',
     facingEntity: '',
+    lookPrefix: '',
   },
   defaultFacing: 'back',
   showStreamIndicator: true,
@@ -217,6 +223,11 @@ export function clampFontSize(n: number): number {
     return DEFAULT_SETTINGS.fontSize;
   }
   return Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, Math.round(n)));
+}
+
+function cleanPrefix(v: string): string {
+  const p = v.trim().toLowerCase();
+  return /^[a-z0-9_]*$/.test(p) ? p : '';
 }
 
 /** Merge stored (possibly old or partial) settings with defaults and drop bad values. */
@@ -281,6 +292,7 @@ export function sanitizeSettings(raw: unknown): Settings {
       streamName: str(ha.streamName, D.ha.streamName).trim(),
       switchEntity: str(ha.switchEntity, D.ha.switchEntity).trim(),
       facingEntity: str(ha.facingEntity, D.ha.facingEntity).trim(),
+      lookPrefix: cleanPrefix(str(ha.lookPrefix, D.ha.lookPrefix)),
     },
     defaultFacing: s.defaultFacing === 'front' ? 'front' : 'back',
     showStreamIndicator: bool(s.showStreamIndicator, D.showStreamIndicator),

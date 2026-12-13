@@ -16,6 +16,7 @@ import { ClockFace } from '../clock/ClockFace';
 import { QrCode } from '../local/QrCode';
 import { LocalViewerState } from '../local/useLocalViewer';
 import { HaStatus } from '../ha/HaClient';
+import { isValidLookPrefix, suggestLookPrefix } from '../ha/lookEntities';
 import { PublisherState } from '../stream/WhipPublisher';
 import {
   BACKGROUND_PRESETS,
@@ -70,6 +71,7 @@ export function SettingsScreen(props: Props) {
     setDraft(d => ({ ...d, [key]: value }));
   const setHa = <K extends keyof HaSettings>(key: K, value: HaSettings[K]) =>
     setDraft(d => ({ ...d, ha: { ...d.ha, [key]: value } }));
+  const suggestedPrefix = suggestLookPrefix(draft.ha.switchEntity);
   const setLv = <K extends keyof LocalViewerSettings>(
     key: K,
     value: LocalViewerSettings[K],
@@ -350,7 +352,11 @@ export function SettingsScreen(props: Props) {
           />
           <Field
             label="Camera side entity (optional)"
-            placeholder="input_select.echoclock_camera_side"
+            placeholder={
+              isValidLookPrefix(draft.ha.lookPrefix)
+                ? `input_select.${draft.ha.lookPrefix}_camera_side`
+                : 'input_select.echoclock_camera_side'
+            }
             value={draft.ha.facingEntity}
             onChange={v => setHa('facingEntity', v)}
           />
@@ -379,6 +385,42 @@ export function SettingsScreen(props: Props) {
             value={props.testStream}
             onChange={props.onTestStream}
           />
+        </Section>
+
+        <Section title="Home Assistant: clock look">
+          <Text style={styles.hint}>
+            Control colours, palette, sliders, font and the camera side from HA
+            helpers named with this prefix (see README). Helpers you don't
+            create are ignored. Changes in HA apply at once; Save here updates
+            the helpers.
+          </Text>
+          <Field
+            label="Helper prefix (empty = off)"
+            placeholder={suggestedPrefix || 'echoclock'}
+            value={draft.ha.lookPrefix}
+            onChange={v => setHa('lookPrefix', v.trim().toLowerCase())}
+          />
+          {!!draft.ha.lookPrefix && !isValidLookPrefix(draft.ha.lookPrefix) && (
+            <Text style={styles.warn}>
+              Use only a–z, 0–9 and _ (like an entity id).
+            </Text>
+          )}
+          {!draft.ha.lookPrefix && !!suggestedPrefix && (
+            <View style={styles.wrap}>
+              <Chip
+                selected={false}
+                onPress={() => setHa('lookPrefix', suggestedPrefix)}
+              >
+                Use {suggestedPrefix}
+              </Chip>
+            </View>
+          )}
+          {isValidLookPrefix(draft.ha.lookPrefix) && (
+            <Text style={styles.hint}>
+              e.g. input_select.{draft.ha.lookPrefix}_color_mode, input_number.
+              {draft.ha.lookPrefix}_speed
+            </Text>
+          )}
         </Section>
       </ScrollView>
     </KeyboardAvoidingView>

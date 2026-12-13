@@ -1,0 +1,82 @@
+# echoClock: clock look controlled from Home Assistant.
+#
+# Paste into configuration.yaml (or a package file), then restart Home Assistant.
+# Every id starts with the prefix "echoclock". If you use another prefix,
+# e.g. "living_room_echoclock", replace "echoclock_" everywhere below and enter
+# the same prefix in the app: Settings → Home Assistant: clock look.
+#
+# You can leave out any helper you don't need; the app ignores missing ones.
+# Option texts must stay as they are (the app matches them by name).
+# If you already added echoclock_camera_side from the README, don't add it twice.
+
+input_select:
+  echoclock_camera_side:
+    name: echoClock camera side
+    icon: mdi:camera-flip
+    options:
+      - back
+      - front
+  echoclock_color_mode:
+    name: echoClock colour mode
+    icon: mdi:palette
+    options:
+      - Solid
+      - Flowing colours
+      - Liquid glass
+  echoclock_palette:
+    name: echoClock palette
+    icon: mdi:gradient-horizontal
+    options:
+      - Rainbow
+      - Ocean
+      - Fire
+      - Aurora
+      - Candy
+  echoclock_font:
+    name: echoClock font
+    icon: mdi:format-font
+    options:
+      - Roboto Mono
+      - Roboto Condensed
+      - Source Code Pro
+      - DM Mono
+      - Roboto Thin
+      - Tiny5 (pixel)
+
+input_number:
+  echoclock_speed:
+    name: echoClock speed
+    icon: mdi:speedometer
+    min: 0.2
+    max: 6
+    step: 0.1
+    mode: slider
+  echoclock_refraction:
+    name: echoClock refraction
+    icon: mdi:glass-fragile
+    min: 0
+    max: 3
+    step: 0.1
+    mode: slider
+  echoclock_brightness:
+    name: echoClock brightness
+    icon: mdi:brightness-6
+    min: 0.5
+    max: 2
+    step: 0.05
+    mode: slider
+
+input_text:
+  echoclock_color:
+    name: echoClock digit colour
+    icon: mdi:format-color-fill
+    max: 7
+    pattern: "#[0-9a-fA-F]{6}"
+
+input_boolean:
+  echoclock_show_seconds:
+    name: echoClock seconds
+    icon: mdi:timer-outline
+  echoclock_show_date:
+    name: echoClock date
+    icon: mdi:calendar

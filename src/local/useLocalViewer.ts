@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import NetInfo from '@react-native-community/netinfo';
 import { Facing } from '../settings/types';
 import { LocalViewerServer } from './LocalViewerServer';
@@ -29,6 +29,9 @@ export function useLocalViewer({
   const [error, setError] = useState<string | undefined>();
   const [viewers, setViewers] = useState(0);
   const [ip, setIp] = useState<string | undefined>();
+  // read when a viewer opens the camera; changing it must not restart the server
+  const facingRef = useRef(defaultFacing);
+  facingRef.current = defaultFacing;
 
   useEffect(() => {
     if (!enabled) {
@@ -60,7 +63,7 @@ export function useLocalViewer({
     const server = new LocalViewerServer({
       port,
       pin,
-      defaultFacing,
+      defaultFacing: () => facingRef.current,
       onViewers: n => !stopped && setViewers(n),
     });
     setStatus('starting');
@@ -79,7 +82,7 @@ export function useLocalViewer({
       server.stop();
       setViewers(0);
     };
-  }, [enabled, pin, port, defaultFacing]);
+  }, [enabled, pin, port]);
 
   return {
     status,

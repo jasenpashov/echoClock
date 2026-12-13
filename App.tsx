@@ -1,13 +1,27 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ClockFace } from './src/clock/ClockFace';
 import { useClock } from './src/clock/useClock';
+import { EntityStates } from './src/ha/HaClient';
+import {
+  cameraSideEntity,
+  cameraSideOption,
+  lookEntityIds,
+  lookPatchFromHa,
+  lookServiceCalls,
+} from './src/ha/lookEntities';
 import { useHomeAssistant } from './src/ha/useHomeAssistant';
 import { useLocalViewer } from './src/local/useLocalViewer';
 import { SettingsScreen } from './src/settings/SettingsScreen';
-import { Settings, buildWhipUrl, resolveFacing } from './src/settings/types';
+import {
+  Settings,
+  buildWhipUrl,
+  resolveFacing,
+  sanitizeSettings,
+} from './src/settings/types';
 import { useSettings } from './src/settings/useSettings';
+import { onFacingChange, setCameraFacing } from './src/stream/cameraSource';
 import { ensureAvPermissions } from './src/stream/permissions';
 import { useCameraStream } from './src/stream/useCameraStream';
 
@@ -18,7 +32,8 @@ function Main() {
   const now = useClock(settings.showSeconds);
 
   const ha = useHomeAssistant(settings.ha);
-  const { switchEntity, facingEntity } = settings.ha;
+  const { switchEntity } = settings.ha;
+  const facingEntity = cameraSideEntity(settings.ha);
   // Last known state is kept during short reconnects, so a Wi-Fi blip doesn't cut the stream.
   const haUsable = ha.status !== 'off' && ha.status !== 'auth_failed';
   const haWantsStream = haUsable && ha.states[switchEntity] === 'on';
@@ -27,7 +42,74 @@ function Main() {
     settings.defaultFacing,
   );
 
-  const { turnOff } = ha;
+  const { turnOff, callService } = ha;
+
+  // Camera side from HA: switch the shared capture in place (HA stream and local
+  // viewers keep running), and report switches made from the viewer page back to HA.
+  useEffect(() => {
+    setCameraFacing(facing).catch(e =>
+      console.warn('[camera] switch failed', e),
+    );
+  }, [facing]);
+  const facingStateRef = useRef<string | undefined>(undefined);
+  facingStateRef.current = facingEntity ? ha.states[facingEntity] : undefined;
+  useEffect(
+    () =>
+      onFacingChange(f => {
+        const state = facingStateRef.current;
+        if (
+          !facingEntity ||
+          !state ||
+          state === 'unavailable' ||
+          state === 'unknown' ||
+          resolveFacing(state, f) === f
+        ) {
+          return;
+        }
+        callService(facingEntity.split('.')[0], 'select_option', {
+          entity_id: facingEntity,
+          option: cameraSideOption(f, state),
+        });
+      }),
+    [facingEntity, callService],
+  );
+
+  // Clock look from HA helpers: apply what changed there, keep it saved on the phone.
+  const lookPrefix = settings.ha.lookPrefix;
+  const seedLookRef = useRef(false);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const prevStatesRef = useRef<EntityStates>({});
+  useEffect(() => {
+    const prev = prevStatesRef.current;
+    prevStatesRef.current = ha.states;
+    if (!loaded) {
+      return;
+    }
+    if (seedLookRef.current) {
+      // Prefix just set on the phone: copy the phone's look to the new helpers
+      // once they show up, instead of taking their fresh default values.
+      const calls = lookServiceCalls(
+        lookPrefix,
+        settingsRef.current,
+        ha.states,
+      );
+      const seen = lookEntityIds(lookPrefix).some(id => id in ha.states);
+      if (seen) {
+        seedLookRef.current = false;
+        calls.forEach(c => callService(c.domain, c.service, c.data));
+      }
+      return;
+    }
+    const patch = lookPatchFromHa(lookPrefix, prev, ha.states);
+    const cur = settingsRef.current;
+    if (
+      patch &&
+      Object.entries(patch).some(([k, v]) => cur[k as keyof Settings] !== v)
+    ) {
+      save({ ...cur, ...patch });
+    }
+  }, [ha.states, lookPrefix, loaded, save, callService]);
   const onFatal = useCallback(() => {
     // Can't stream (no permission) – flip the HA switch back so HA shows the truth.
     if (switchEntity) {
@@ -47,7 +129,7 @@ function Main() {
     enabled: loaded && settings.localViewer.enabled,
     pin: settings.localViewer.pin,
     port: settings.localViewer.port,
-    defaultFacing: settings.defaultFacing,
+    defaultFacing: facing,
   });
 
   // Ask for camera/mic while someone is at the phone, not when a viewer starts it remotely.
@@ -61,10 +143,18 @@ function Main() {
 
   const saveAndClose = useCallback(
     (next: Settings) => {
-      save(next);
+      const clean = sanitizeSettings(next);
+      if (clean.ha.lookPrefix !== settingsRef.current.ha.lookPrefix) {
+        seedLookRef.current = !!clean.ha.lookPrefix;
+      }
+      save(clean);
       setShowSettings(false);
+      // keep the HA helpers in step with what was chosen on the phone
+      for (const c of lookServiceCalls(clean.ha.lookPrefix, clean, ha.states)) {
+        callService(c.domain, c.service, c.data);
+      }
     },
-    [save],
+    [save, callService, ha.states],
   );
 
   if (!loaded) {

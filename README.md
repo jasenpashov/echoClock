@@ -47,6 +47,7 @@ Settings → **Look**. The preview clock at the top updates live while you chang
 
 Flowing colours and Liquid glass redraw the clock continuously (GPU), so they use more battery than plain Solid.
 Animation pauses while the app is in the background.
+All of these can also be switched from Home Assistant, see [step 4](#4-control-the-clock-look-from-home-assistant-optional).
 
 ## Local viewer (no Home Assistant)
 
@@ -181,6 +182,75 @@ automation:
           entity_id: input_boolean.echoclock_camera
 ```
 
+## 4. Control the clock look from Home Assistant (optional)
+
+Colour mode, palette, speed, refraction, brightness, font, digit colour, seconds, date and the
+camera side can be changed from HA helpers, so you can switch them from a dashboard or an automation
+(e.g. *Liquid glass* in the evening, plain *Solid* at night).
+
+1. Add the helpers: paste [docs/home-assistant/echoclock-look.yaml](docs/home-assistant/echoclock-look.yaml)
+   into `configuration.yaml` (File editor / Studio Code Server app) and restart HA.
+   Leave out any helper you don't need.
+2. In the app: Settings → **Home Assistant: clock look** → enter the prefix (`echoclock` for the file as is;
+   the app suggests one from your camera switch, e.g. `living_room_echoclock`) → *Save*.
+   On this first save the phone copies its current look into the helpers.
+3. The camera side helper switches the camera in place, for the HA stream and for local viewers alike,
+   and *Switch camera* on the viewer page updates the helper. (An entity typed into
+   *Camera side entity* in the camera section takes precedence over the prefix.)
+4. From then on HA leads: changing a helper updates the clock within a second, and *Save* on the phone
+   writes its values back to the helpers.
+
+| Helper (prefix `echoclock`) | Values |
+|---|---|
+| `input_select.echoclock_color_mode` | `Solid`, `Flowing colours`, `Liquid glass` |
+| `input_select.echoclock_palette` | `Rainbow`, `Ocean`, `Fire`, `Aurora`, `Candy` |
+| `input_number.echoclock_speed` | 0.2 – 6 |
+| `input_number.echoclock_refraction` | 0 – 3 (Liquid glass) |
+| `input_number.echoclock_brightness` | 0.5 – 2 (Liquid glass) |
+| `input_select.echoclock_font` | `Roboto Mono`, `Roboto Condensed`, `Source Code Pro`, `DM Mono`, `Roboto Thin`, `Tiny5 (pixel)` |
+| `input_text.echoclock_color` | digit colour as `#rrggbb` |
+| `input_boolean.echoclock_show_seconds` / `_show_date` | on / off |
+| `input_select.echoclock_camera_side` | `back`, `front` |
+
+Dashboard card:
+
+```yaml
+type: entities
+title: echoClock
+entities:
+  - input_select.echoclock_color_mode
+  - input_select.echoclock_palette
+  - input_number.echoclock_speed
+  - input_number.echoclock_refraction
+  - input_number.echoclock_brightness
+  - input_select.echoclock_font
+  - input_text.echoclock_color
+  - input_boolean.echoclock_show_seconds
+  - input_boolean.echoclock_show_date
+  - input_select.echoclock_camera_side
+```
+
+Example automation:
+
+```yaml
+automation:
+  - alias: echoClock calm at night
+    triggers:
+      - trigger: time
+        at: "23:00:00"
+    actions:
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.echoclock_color_mode
+        data:
+          option: Solid
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.echoclock_color
+        data:
+          value: "#7f0000"
+```
+
 ## Build and run
 
 Requirements: Node 20+, JDK 17, Android SDK with platform 36, build-tools 36.0.0, NDK 27.1.12297006, CMake 3.22.1
@@ -223,6 +293,7 @@ src/clock/                      useClock (ticks on the minute/second boundary), 
                                 LiquidText (Skia shaders: liquid glass and the flowing gradient)
 src/settings/                   types + defaults + validation, useSettings (AsyncStorage), SettingsScreen
 src/ha/HaClient.ts              Home Assistant WebSocket client (auth, subscribe_entities, ping, reconnect)
+src/ha/lookEntities.ts          clock look <-> HA helpers (input_select/number/text/boolean)
 src/stream/cameraSource.ts      one shared camera+mic capture for all viewers (ref-counted)
 src/stream/WhipPublisher.ts     camera+mic → RTCPeerConnection → WHIP POST to go2rtc (prefers H264)
 src/stream/useCameraStream.ts   start/stop/retry logic
@@ -231,3 +302,8 @@ src/local/                      local viewer: tiny HTTP server on a TCP socket, 
 ```
 
 `npm test` runs the unit tests, `npm run lint` the linter.
+
+## About
+
+This project was written with the help of AI ([Claude](https://www.anthropic.com/claude) by Anthropic, via Claude Code):
+the code, shaders and documentation were produced together with the AI, guided and tried out by the author.

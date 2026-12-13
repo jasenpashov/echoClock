@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { HaSettings } from '../settings/types';
 import { EntityStates, HaClient, HaStatus } from './HaClient';
+import { cameraSideEntity, lookEntityIds } from './lookEntities';
 
 export function useHomeAssistant(ha: HaSettings) {
   const [status, setStatus] = useState<HaStatus>('off');
@@ -8,7 +9,11 @@ export function useHomeAssistant(ha: HaSettings) {
   const [states, setStates] = useState<EntityStates>({});
   const clientRef = useRef<HaClient | null>(null);
 
-  const entityKey = [ha.switchEntity, ha.facingEntity]
+  const entityKey = [
+    ha.switchEntity,
+    cameraSideEntity(ha),
+    ...lookEntityIds(ha.lookPrefix),
+  ]
     .filter(Boolean)
     .join(',');
 
@@ -40,5 +45,12 @@ export function useHomeAssistant(ha: HaSettings) {
     });
   }, []);
 
-  return { status, error, states, turnOff };
+  const callService = useCallback(
+    (domain: string, service: string, data: Record<string, unknown>) => {
+      clientRef.current?.callService(domain, service, data);
+    },
+    [],
+  );
+
+  return { status, error, states, turnOff, callService };
 }
