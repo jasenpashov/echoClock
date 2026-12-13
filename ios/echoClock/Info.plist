@@ -35,24 +35,12 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>echoClock streams the camera to your Home Assistant when you turn it on there.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>echoClock streams sound to your Home Assistant together with the camera.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>echoClock connects to Home Assistant and go2rtc on your home network.</string>
-	<key>UILaunchStoryboardName</key>
-	<string>LaunchScreen</string>
-	<key>UIRequiredDeviceCapabilities</key>
-	<array>
-		<string>arm64</string>
-	</array>
-	<key>UISupportedInterfaceOrientations</key>
-	<array>
-		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
-	</array>
-	<key>UIViewControllerBasedStatusBarAppearance</key>
-	<false/>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>echoClock streams sound to your Home Assistant together with the camera.</string>
+	<key>RCTNewArchEnabled</key>
+	<true/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>DMMono-Italic.ttf</string>
@@ -125,5 +113,19 @@
 		<string>SourceCodePro-SemiBoldItalic.ttf</string>
 		<string>Tiny5-Regular.ttf</string>
 	</array>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<false/>
 </dict>
 </plist>
