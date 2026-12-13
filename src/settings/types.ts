@@ -136,6 +136,8 @@ export function isValidPort(port: number): boolean {
 export type Settings = {
   localViewer: LocalViewerSettings;
   colorMode: ColorMode;
+  /** Solid mode only: the digit colour slowly cycles through the palette. */
+  colorCycle: boolean;
   liquidPalette: PaletteKey;
   liquidSpeed: number;
   liquidRefraction: number;
@@ -156,6 +158,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   localViewer: { enabled: false, pin: '', port: 8080 },
   colorMode: 'solid',
+  colorCycle: false,
   liquidPalette: 'rainbow',
   liquidSpeed: 2.5,
   liquidRefraction: 1.8,
@@ -243,6 +246,7 @@ export function sanitizeSettings(raw: unknown): Settings {
           : D.localViewer.port,
     },
     colorMode: s.colorMode === 'liquid' ? 'liquid' : 'solid',
+    colorCycle: bool(s.colorCycle, D.colorCycle),
     liquidPalette:
       s.liquidPalette && s.liquidPalette in PALETTES
         ? s.liquidPalette

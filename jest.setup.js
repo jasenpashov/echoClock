@@ -21,6 +21,7 @@ jest.mock('@shopify/react-native-skia', () => {
     Mask: Null,
     Paint: Null,
     RuntimeShader: Null,
+    Shader: Null,
     Text: Null,
   };
 });

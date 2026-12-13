@@ -132,12 +132,29 @@ export function SettingsScreen(props: Props) {
               Liquid glass
             </Chip>
           </View>
-          {draft.colorMode === 'liquid' && (
+          {draft.colorMode === 'solid' && (
             <>
-              <Text style={styles.hint}>
-                Flowing colours refracted through glass digits. The digit colour
-                below is used for seconds and date. Uses more battery.
-              </Text>
+              <ToggleRow
+                label="Flowing colours"
+                value={draft.colorCycle}
+                onChange={v => set('colorCycle', v)}
+              />
+              {draft.colorCycle && (
+                <Text style={styles.hint}>
+                  A band of the palette below slides through the digits. Seconds
+                  and date slowly fade through the same colours.
+                </Text>
+              )}
+            </>
+          )}
+          {draft.colorMode === 'liquid' && (
+            <Text style={styles.hint}>
+              Flowing colours refracted through glass digits. The digit colour
+              below is used for seconds and date. Uses more battery.
+            </Text>
+          )}
+          {(draft.colorMode === 'liquid' || draft.colorCycle) && (
+            <>
               <Text style={styles.label}>Palette</Text>
               <View style={styles.wrap}>
                 {(Object.keys(PALETTES) as PaletteKey[]).map(key => (
@@ -157,6 +174,10 @@ export function SettingsScreen(props: Props) {
                 range={LIQUID_RANGES.speed}
                 onChange={v => set('liquidSpeed', v)}
               />
+            </>
+          )}
+          {draft.colorMode === 'liquid' && (
+            <>
               <SliderRow
                 label="Refraction"
                 value={draft.liquidRefraction}

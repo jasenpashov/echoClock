@@ -6,7 +6,16 @@ import {
   Text,
   View,
 } from 'react-native';
-import { FONTS, Settings, clampFontSize } from '../settings/types';
+import {
+  FONTS,
+  PALETTES,
+  Settings,
+  clampFontSize,
+  paletteColor,
+} from '../settings/types';
+
+/** Palette cycles per unit of animation time (×speed): 0.03 → ~13 s per cycle at speed 2.5. */
+const CYCLE_RATE = 0.03;
 import { LiquidText, useLiquidTime } from './LiquidText';
 import { formatDate, formatTime } from './useClock';
 
@@ -51,26 +60,37 @@ export function ClockFace({ settings, now }: Props) {
     size = clampFontSize(size);
   }
 
+  const liquid = settings.colorMode === 'liquid';
+  const cycle = !liquid && settings.colorCycle;
+  // the glass shader needs smooth motion; the sliding gradient is fine at 20 fps
+  const time = useLiquidTime(
+    liquid || cycle,
+    settings.liquidSpeed,
+    liquid ? 30 : 20,
+  );
+  // same pace as the glass shader's palette drift
+  const color = cycle
+    ? paletteColor(PALETTES[settings.liquidPalette], time * CYCLE_RATE)
+    : settings.color;
+
   const digit = [
     styles.digits,
     {
-      color: settings.color,
+      color,
       fontFamily: font.family,
       fontSize: size,
       lineHeight: Math.round(size * 1.05),
     },
   ];
   const small = {
-    color: settings.color,
+    color,
     fontFamily: font.family,
     fontSize: Math.max(14, Math.round(size * 0.18)),
   };
-  const liquid = settings.colorMode === 'liquid';
-  const time = useLiquidTime(liquid, settings.liquidSpeed);
   const lineHeight = Math.round(size * 1.05);
   const hasSide = settings.showSeconds || !!t.suffix;
   const bigText = (text: string, line: number, maxWidth: number) =>
-    liquid ? (
+    liquid || cycle ? (
       <LiquidText
         text={text}
         font={settings.font}
@@ -80,6 +100,8 @@ export function ClockFace({ settings, now }: Props) {
         refraction={settings.liquidRefraction}
         brightness={settings.liquidBrightness}
         palette={settings.liquidPalette}
+        variant={liquid ? 'glass' : 'gradient'}
+        rate={CYCLE_RATE}
         offsetY={line * lineHeight}
       />
     ) : (
@@ -89,7 +111,7 @@ export function ClockFace({ settings, now }: Props) {
     );
 
   const secondsStyle = {
-    color: settings.color,
+    color,
     fontFamily: font.family,
     fontSize: Math.round(size * 0.28),
     opacity: 0.8,

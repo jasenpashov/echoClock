@@ -7,6 +7,7 @@ import {
   Mask,
   Paint,
   RuntimeShader,
+  Shader,
   Skia,
   Text as SkText,
   useFont,
@@ -85,6 +86,29 @@ half4 main(float2 p) {
 const GLASS = Skia.RuntimeEffect.Make(GLASS_SKSL);
 
 /**
+ * "Flowing colours": a diagonal band of the palette that slides through the
+ * digits. Used as the text's paint shader, so p is in local dp coordinates.
+ */
+const GRADIENT_SKSL = `
+uniform float time;
+uniform float unit;    // font size in dp: one palette cycle spans ~3.5 digits
+uniform float2 offset; // dp, keeps the band continuous across lines
+uniform float rate;    // palette cycles per unit of time
+uniform float3 palA;
+uniform float3 palB;
+uniform float3 palC;
+uniform float3 palD;
+
+half4 main(float2 p) {
+  float2 q = (p + offset) / unit;
+  float x = (q.x * 0.8 + q.y * 0.35) * 0.35 - time * rate;
+  return half4(half3(palA + palB * cos(6.28318 * (palC * x + palD))), 1.0);
+}
+`;
+
+const GRADIENT = Skia.RuntimeEffect.Make(GRADIENT_SKSL);
+
+/**
  * Animation phase in "seconds × speed", updated at `fps` while the app is in
  * the foreground. The phase is accumulated, so changing `speed` (e.g. with the
  * slider) changes the pace without making the colours jump.
@@ -142,6 +166,10 @@ type Props = {
   refraction: number;
   brightness: number;
   palette: PaletteKey;
+  /** glass = refracting liquid glass, gradient = flat colour band sliding through */
+  variant?: 'glass' | 'gradient';
+  /** gradient only: palette cycles per unit of time */
+  rate?: number;
   /** Position of this line inside the clock, so the colours flow across lines. */
   offsetY?: number;
 };
@@ -155,6 +183,8 @@ export function LiquidText({
   refraction,
   brightness,
   palette,
+  variant = 'glass',
+  rate = 0.03,
   offsetY = 0,
 }: Props) {
   const pal = PALETTES[palette];
@@ -189,10 +219,32 @@ export function LiquidText({
     };
   }, [base, text, size, maxWidth]);
 
-  if (!layout || !GLASS) {
+  if (!layout || !GLASS || !GRADIENT) {
     // font still loading: keep the space so the layout doesn't jump
     return (
       <View style={{ width: size * 0.6 * text.length, height: size * 1.05 }} />
+    );
+  }
+
+  if (variant === 'gradient') {
+    return (
+      <Canvas style={{ width: layout.width, height: layout.height }}>
+        <SkText x={layout.x} y={layout.y} text={text} font={layout.f}>
+          <Shader
+            source={GRADIENT}
+            uniforms={{
+              time,
+              unit: layout.fontSize,
+              offset: [0, offsetY],
+              rate,
+              palA: pal.a,
+              palB: pal.b,
+              palC: pal.c,
+              palD: pal.d,
+            }}
+          />
+        </SkText>
+      </Canvas>
     );
   }
 

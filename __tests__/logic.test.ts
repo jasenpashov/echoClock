@@ -125,6 +125,9 @@ test('liquid glass settings are sanitized', () => {
   expect(s.liquidRefraction).toBe(0);
   expect(s.liquidBrightness).toBe(DEFAULT_SETTINGS.liquidBrightness);
   expect(sanitizeSettings({}).colorMode).toBe('solid');
+  expect(sanitizeSettings({}).colorCycle).toBe(false);
+  expect(sanitizeSettings({ colorCycle: true }).colorCycle).toBe(true);
+  expect(sanitizeSettings({ colorCycle: 'yes' }).colorCycle).toBe(false);
 });
 
 test('palette swatch colours', () => {
